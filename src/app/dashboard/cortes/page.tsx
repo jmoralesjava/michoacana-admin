@@ -45,14 +45,94 @@ export default function CortesPage() {
   const [corteActivo, setCorteActivo] = useState<any>(null);
   const [productividad, setProductividad] = useState<any[]>([]);
   const [cargandoProd, setCargandoProd] = useState(false);
+  const [resultado, setResultado] = useState<any>(null);
 
   useEffect(() => {
     if (!corteActivo) {
       setProductividad([]);
+      setResultado(null);
       return;
     }
     cargarProductividad(corteActivo);
+    cargarResultado(corteActivo);
   }, [corteActivo]);
+
+  async function cargarResultado(corte: any) {
+    setResultado(null);
+    const dia = new Date(corte.cerrado_at);
+    const inicio = new Date(dia.getFullYear(), dia.getMonth(), dia.getDate());
+    const fin = new Date(inicio.getTime() + 86400000);
+    const diasMes = new Date(dia.getFullYear(), dia.getMonth() + 1, 0).getDate();
+
+    const [ordenes, gastos, jornadas] = await Promise.all([
+      supabase
+        .from("ordenes")
+        .select("total, total_con_descuento")
+        .eq("sucursal_id", corte.sucursal_id)
+        .eq("estado", "cerrada")
+        .gte("cerrada_at", inicio.toISOString())
+        .lt("cerrada_at", fin.toISOString()),
+      supabase
+        .from("gastos_fijos")
+        .select("concepto, monto_mensual")
+        .eq("sucursal_id", corte.sucursal_id)
+        .eq("activo", true)
+        .order("concepto"),
+      supabase
+        .from("jornadas")
+        .select(
+          "perfil_id, inicio_at, fin_at, perfiles(salario_diario, hora_entrada, hora_salida)",
+        )
+        .eq("sucursal_id", corte.sucursal_id)
+        .gte("inicio_at", inicio.toISOString())
+        .lt("inicio_at", fin.toISOString()),
+    ]);
+
+    const ventas = (ordenes.data || []).reduce(
+      (s, o) => s + (Number(o.total_con_descuento ?? o.total) || 0),
+      0,
+    );
+    const fijos = (gastos.data || []).map((g) => ({
+      concepto: g.concepto,
+      diario: Number(g.monto_mensual || 0) / diasMes,
+    }));
+
+    const aMinutos = (hora: string) => {
+      const [h, m] = hora.split(":").map(Number);
+      return h * 60 + (m || 0);
+    };
+    const tope = Math.min(Date.now(), fin.getTime());
+    const empleados = new Set<string>();
+    let nomina = 0;
+    for (const j of (jornadas.data || []) as any[]) {
+      const perfil = Array.isArray(j.perfiles) ? j.perfiles[0] : j.perfiles;
+      let minutosJornada = 480;
+      if (perfil?.hora_entrada && perfil?.hora_salida) {
+        const d = aMinutos(perfil.hora_salida) - aMinutos(perfil.hora_entrada);
+        if (d > 0) minutosJornada = d;
+      }
+      const termino = j.fin_at ? new Date(j.fin_at).getTime() : tope;
+      const trabajados = Math.max(
+        0,
+        (termino - new Date(j.inicio_at).getTime()) / 60000,
+      );
+      nomina +=
+        (Number(perfil?.salario_diario) || 0) *
+        Math.min(1, trabajados / minutosJornada);
+      empleados.add(j.perfil_id);
+    }
+
+    setResultado({
+      fecha: inicio,
+      diasMes,
+      ventas,
+      fijos,
+      totalFijos: fijos.reduce((s, g) => s + g.diario, 0),
+      nomina,
+      empleados: empleados.size,
+      sinTabla: !!gastos.error,
+    });
+  }
 
   async function cargarProductividad(corte: any) {
     setCargandoProd(true);
@@ -368,7 +448,7 @@ export default function CortesPage() {
 
       {/* MODAL DETALLE */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Detalle del corte</DialogTitle>
           </DialogHeader>
@@ -445,6 +525,107 @@ export default function CortesPage() {
                     {Number(corteActivo.diferencia || 0).toFixed(2)}
                   </span>
                 </div>
+              </div>
+
+              <div className="border-t border-gray-100 pt-4 mt-4">
+                <p className="text-sm font-semibold text-gray-900">
+                  Resultado del día
+                </p>
+                {!resultado ? (
+                  <p className="text-sm text-gray-400 mt-2">Calculando...</p>
+                ) : (
+                  (() => {
+                    const costos = resultado.totalFijos + resultado.nomina;
+                    const neto = resultado.ventas - costos;
+                    const gana = neto >= 0;
+                    const pct = (n: number) =>
+                      resultado.ventas > 0
+                        ? `${((n / resultado.ventas) * 100).toFixed(0)}% de la venta`
+                        : "sin ventas";
+                    return (
+                      <>
+                        <p className="text-xs text-gray-400 mb-3">
+                          Toda la sucursal el{" "}
+                          {resultado.fecha.toLocaleDateString("es-MX", {
+                            day: "numeric",
+                            month: "long",
+                          })}
+                          , sumando todos sus cortes
+                        </p>
+                        <div
+                          className={`rounded-xl p-4 mb-3 ${gana ? "bg-green-50" : "bg-red-50"}`}
+                        >
+                          <p
+                            className={`text-xs font-medium ${gana ? "text-green-700" : "text-red-700"}`}
+                          >
+                            {gana ? "Ganando" : "Perdiendo"}
+                          </p>
+                          <p
+                            className={`text-2xl font-semibold ${gana ? "text-green-700" : "text-red-700"}`}
+                          >
+                            {gana ? "+" : "−"}${Math.abs(neto).toFixed(2)}
+                          </p>
+                          <p className="text-xs text-gray-600 mt-1">
+                            {gana
+                              ? `La venta cubrió gastos fijos y nómina. Para salir a mano bastaban $${costos.toFixed(2)}.`
+                              : `Faltó vender $${Math.abs(neto).toFixed(2)} para cubrir gastos fijos y nómina.`}
+                          </p>
+                        </div>
+                        <div className="space-y-2 text-sm">
+                          <div className="flex justify-between">
+                            <span className="text-gray-500">Venta del día</span>
+                            <span className="font-medium">
+                              ${resultado.ventas.toFixed(2)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-gray-500">
+                              Gastos fijos del día
+                              <span className="block text-xs text-gray-400">
+                                {pct(resultado.totalFijos)}
+                              </span>
+                            </span>
+                            <span>−${resultado.totalFijos.toFixed(2)}</span>
+                          </div>
+                          {resultado.fijos.map((g: any) => (
+                            <div
+                              key={g.concepto}
+                              className="flex justify-between text-xs text-gray-400 pl-3"
+                            >
+                              <span>{g.concepto}</span>
+                              <span>${g.diario.toFixed(2)}</span>
+                            </div>
+                          ))}
+                          {resultado.fijos.length === 0 && (
+                            <p className="text-xs text-amber-600 pl-3">
+                              {resultado.sinTabla
+                                ? "No se pudieron leer los gastos fijos."
+                                : "Esta sucursal no tiene gastos fijos registrados."}
+                            </p>
+                          )}
+                          <div className="flex justify-between">
+                            <span className="text-gray-500">
+                              Nómina del día
+                              <span className="block text-xs text-gray-400">
+                                {resultado.empleados}{" "}
+                                {resultado.empleados === 1
+                                  ? "empleado laboró"
+                                  : "empleados laboraron"}
+                                , {pct(resultado.nomina)}
+                              </span>
+                            </span>
+                            <span>−${resultado.nomina.toFixed(2)}</span>
+                          </div>
+                        </div>
+                        <p className="text-xs text-gray-400 mt-3">
+                          Cada gasto mensual se divide entre los{" "}
+                          {resultado.diasMes} días del mes. Todavía no incluye
+                          el costo del producto vendido.
+                        </p>
+                      </>
+                    );
+                  })()
+                )}
               </div>
 
               <div className="border-t border-gray-100 pt-4 mt-4">

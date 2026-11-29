@@ -2,18 +2,64 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Clock, UserCheck, Camera, Pencil } from "lucide-react";
+import { Camera, Pencil, ChevronRight } from "lucide-react";
+
+const TIPOS: Record<string, { label: string; clase: string }> = {
+  entrada: { label: "Entrada", clase: "bg-green-50 text-green-700" },
+  salida: { label: "Salida", clase: "bg-gray-100 text-gray-600" },
+  comida_inicio: { label: "Salió a comer", clase: "bg-amber-50 text-amber-700" },
+  comida_fin: { label: "Regresó de comer", clase: "bg-blue-50 text-blue-700" },
+};
+
+const SISTEMA = {
+  fontFamily:
+    "-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif",
+};
+
+function Avatar({
+  foto,
+  activo,
+  chico,
+}: {
+  foto?: string | null;
+  activo: boolean;
+  chico?: boolean;
+}) {
+  return (
+    <div className={`relative shrink-0 ${chico ? "w-10 h-10" : "w-12 h-12"}`}>
+      <img
+        src={foto || "/logo_michoacana.jpg"}
+        alt=""
+        className="w-full h-full rounded-full object-cover border border-gray-100 bg-white"
+      />
+      <span
+        title={activo ? "En su jornada ahora" : "Fuera de jornada"}
+        className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full ring-2 ring-white ${
+          activo ? "bg-green-500" : "bg-gray-300"
+        }`}
+      />
+    </div>
+  );
+}
+
+function hora(fecha: string | null) {
+  if (!fecha) return "—";
+  return new Date(fecha).toLocaleTimeString("es-MX", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function dia(fecha: string) {
+  return new Date(fecha).toLocaleDateString("es-MX", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+}
 
 function aCampo(fecha: string | null) {
   if (!fecha) return "";
@@ -63,6 +109,35 @@ export default function AsistenciaPage() {
     nota: "",
   });
   const [guardando, setGuardando] = useState(false);
+  const [sucursales, setSucursales] = useState<any[]>([]);
+  const [sucursalId, setSucursalId] = useState("");
+  const [activos, setActivos] = useState<Set<string>>(new Set());
+  const [plantilla, setPlantilla] = useState(0);
+
+  useEffect(() => {
+    async function iniciar() {
+      const { data } = await supabase
+        .from("sucursales")
+        .select("id, nombre")
+        .order("nombre");
+      setSucursales(data || []);
+      let guardada = "";
+      try {
+        guardada = localStorage.getItem("unidad_elegida") || "";
+      } catch {}
+      setSucursalId(
+        data?.find((u) => u.id === guardada)?.id || data?.[0]?.id || "todas",
+      );
+    }
+    iniciar();
+  }, []);
+
+  function elegirSucursal(id: string) {
+    setSucursalId(id);
+    try {
+      if (id !== "todas") localStorage.setItem("unidad_elegida", id);
+    } catch {}
+  }
 
   function abrirAjuste(j: any) {
     setEditando(j);
@@ -134,33 +209,70 @@ export default function AsistenciaPage() {
   }
 
   useEffect(() => {
-    cargarDatos();
-  }, [periodo]);
+    if (!sucursalId) return;
+    cargarDatos(true);
+    const reloj = setInterval(() => cargarDatos(false), 60000);
+    return () => clearInterval(reloj);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [periodo, sucursalId]);
 
-  async function cargarDatos() {
-    setLoading(true);
+  async function cargarDatos(conAviso = true) {
+    if (conAviso) setLoading(true);
     const rango = getRango(periodo);
+    const deSucursal = (q: any) =>
+      sucursalId === "todas" ? q : q.eq("sucursal_id", sucursalId);
+    const haceUnDia = new Date(Date.now() - 86400000).toISOString();
 
-    const [asist, jorn] = await Promise.all([
-      supabase
-        .from("asistencias")
-        .select(
-          "*, perfiles(nombre_completo, apellido, rol), sucursales(nombre)",
-        )
-        .gte("created_at", rango.desde)
-        .lte("created_at", rango.hasta)
-        .order("created_at", { ascending: false }),
+    const [asist, jorn, abiertas, gente] = await Promise.all([
+      deSucursal(
+        supabase
+          .from("asistencias")
+          .select(
+            "*, perfiles(nombre_completo, apellido, rol, foto_url), sucursales(nombre)",
+          )
+          .gte("created_at", rango.desde)
+          .lte("created_at", rango.hasta),
+      ).order("created_at", { ascending: false }),
+      deSucursal(
+        supabase
+          .from("jornadas")
+          .select(
+            "*, perfiles(nombre_completo, apellido, rol, foto_url), sucursales(nombre)",
+          )
+          .gte("inicio_at", rango.desde),
+      ).order("inicio_at", { ascending: false }),
       supabase
         .from("jornadas")
-        .select("*, perfiles(nombre_completo, apellido), sucursales(nombre)")
-        .gte("inicio_at", rango.desde)
-        .order("inicio_at", { ascending: false }),
+        .select("perfil_id")
+        .is("fin_at", null)
+        .gte("inicio_at", haceUnDia),
+      deSucursal(
+        supabase
+          .from("perfiles")
+          .select("id", { count: "exact", head: true })
+          .eq("activo", true),
+      ),
     ]);
 
     if (asist.data) setAsistencias(asist.data);
     if (jorn.data) setJornadas(jorn.data);
+    setActivos(new Set((abiertas.data || []).map((j: any) => j.perfil_id)));
+    setPlantilla(gente.count || 0);
     setLoading(false);
   }
+
+  const multiDia = periodo !== "hoy";
+  const todas = sucursalId === "todas";
+  const nombreSucursal =
+    sucursales.find((s) => s.id === sucursalId)?.nombre || "Todas las unidades";
+  const activosAqui = new Set(
+    jornadas.filter((j) => !j.fin_at && activos.has(j.perfil_id)).map((j) => j.perfil_id),
+  ).size;
+  const vacio = (texto: string) => (
+    <p className="text-center py-10 text-gray-400 text-sm bg-white rounded-xl border border-gray-100">
+      {loading ? "Cargando..." : texto}
+    </p>
+  );
 
   function formatHoras(minutos: number) {
     if (!minutos) return "—";
@@ -178,12 +290,34 @@ export default function AsistenciaPage() {
         </p>
       </div>
 
-      <div className="flex items-center gap-3 mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-4">
+        <select
+          className="h-10 rounded-xl border border-gray-200 bg-white px-3 text-sm font-medium text-gray-900 sm:w-64"
+          value={sucursalId}
+          onChange={(e) => elegirSucursal(e.target.value)}
+        >
+          {sucursales.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.nombre}
+            </option>
+          ))}
+          <option value="todas">Todas las unidades</option>
+        </select>
+        <div className="flex items-center gap-2 text-sm text-gray-600">
+          <span className="w-2.5 h-2.5 rounded-full bg-green-500" />
+          {activosAqui} en jornada ahora
+          {!todas && plantilla > 0 ? ` de ${plantilla}` : ""}
+          <span className="w-2.5 h-2.5 rounded-full bg-gray-300 ml-3" />
+          Fuera de jornada
+        </div>
+      </div>
+
+      <div className="flex items-center gap-3 mb-6 overflow-x-auto">
         {PERIODOS.map((p) => (
           <button
             key={p.id}
             onClick={() => setPeriodo(p.id)}
-            className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
+            className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${
               periodo === p.id
                 ? "bg-gray-900 text-white"
                 : "bg-white text-gray-600 border border-gray-200 hover:bg-gray-50"
@@ -204,213 +338,268 @@ export default function AsistenciaPage() {
           </TabsTrigger>
         </TabsList>
 
-        {/* REGISTROS DE ASISTENCIA */}
         <TabsContent value="registros">
-          <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Empleado</TableHead>
-                  <TableHead>Sucursal</TableHead>
-                  <TableHead>Tipo</TableHead>
-                  <TableHead>Hora</TableHead>
-                  <TableHead>Ubicación</TableHead>
-                  <TableHead>Foto</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {loading ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={6}
-                      className="text-center py-8 text-gray-400 text-sm"
+          {asistencias.length === 0 ? (
+            vacio("Sin registros en este período")
+          ) : (
+            <>
+              <div className="hidden md:grid grid-cols-2 xl:grid-cols-3 gap-4">
+                {asistencias.map((a) => {
+                  const tipo = TIPOS[a.tipo] || TIPOS.salida;
+                  return (
+                    <div
+                      key={a.id}
+                      className="bg-white rounded-2xl border border-gray-100 p-4 flex gap-3"
                     >
-                      Cargando...
-                    </TableCell>
-                  </TableRow>
-                ) : asistencias.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={6}
-                      className="text-center py-8 text-gray-400 text-sm"
-                    >
-                      Sin registros en este período
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  asistencias.map((a) => (
-                    <TableRow key={a.id}>
-                      <TableCell>
-                        <div>
-                          <p className="text-sm font-medium text-gray-900">
-                            {(a.perfiles as any)?.nombre_completo}{" "}
-                            {(a.perfiles as any)?.apellido}
-                          </p>
-                          <p className="text-xs text-gray-400 capitalize">
-                            {(a.perfiles as any)?.rol}
-                          </p>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-sm text-gray-500">
-                        {(a.sucursales as any)?.nombre}
-                      </TableCell>
-                      <TableCell>
-                        <span
-                          className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                            a.tipo === "entrada"
-                              ? "bg-green-50 text-green-700"
-                              : "bg-gray-50 text-gray-600"
-                          }`}
-                        >
-                          {a.tipo === "entrada" ? "↓ Entrada" : "↑ Salida"}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-sm text-gray-500">
-                        {new Date(a.created_at).toLocaleTimeString("es-MX", {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </TableCell>
-                      <TableCell>
-                        {a.dentro_rango !== null ? (
+                      <Avatar
+                        foto={a.perfiles?.foto_url}
+                        activo={activos.has(a.perfil_id)}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-gray-900 truncate">
+                          {a.perfiles?.nombre_completo} {a.perfiles?.apellido}
+                        </p>
+                        <p className="text-xs text-gray-400 capitalize truncate">
+                          {a.perfiles?.rol}
+                          {todas ? ` · ${a.sucursales?.nombre || ""}` : ""}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 mt-2.5">
                           <span
-                            className={`text-xs ${a.dentro_rango ? "text-green-600" : "text-red-500"}`}
+                            className={`text-xs px-2 py-0.5 rounded-full font-medium ${tipo.clase}`}
                           >
-                            {a.dentro_rango
-                              ? "✓ En rango"
-                              : `⚠ ${a.distancia_metros}m`}
+                            {tipo.label}
                           </span>
-                        ) : (
-                          <span className="text-xs text-gray-300">
-                            Dev mode
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        {a.foto_url ? (
+                          {a.dentro_rango !== null && (
+                            <span
+                              className={`text-xs ${a.dentro_rango ? "text-green-600" : "text-red-500"}`}
+                            >
+                              {a.dentro_rango
+                                ? "En rango"
+                                : `Fuera de rango, ${a.distancia_metros} m`}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex flex-col items-end justify-between shrink-0">
+                        <div className="text-right">
+                          <p className="text-base font-semibold text-gray-900">
+                            {hora(a.created_at)}
+                          </p>
+                          {multiDia && (
+                            <p className="text-xs text-gray-400">
+                              {dia(a.created_at)}
+                            </p>
+                          )}
+                        </div>
+                        {a.foto_url && (
                           <button
                             onClick={() => setFotoUrl(a.foto_url)}
-                            className="text-blue-500 hover:text-blue-700 transition-colors"
+                            title="Ver foto"
+                            className="text-blue-500 hover:text-blue-700"
                           >
-                            <Camera size={16} />
+                            <Camera size={17} />
                           </button>
-                        ) : (
-                          <span className="text-gray-200">
-                            <Camera size={16} />
-                          </span>
                         )}
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="md:hidden" style={SISTEMA}>
+                <p className="text-[13px] uppercase tracking-wide text-gray-500 px-4 mb-1.5">
+                  {nombreSucursal}
+                </p>
+                <div className="bg-white rounded-xl overflow-hidden">
+                  {asistencias.map((a, i) => {
+                    const tipo = TIPOS[a.tipo] || TIPOS.salida;
+                    const Fila: any = a.foto_url ? "button" : "div";
+                    return (
+                      <Fila
+                        key={a.id}
+                        onClick={a.foto_url ? () => setFotoUrl(a.foto_url) : undefined}
+                        className="w-full flex items-center gap-3 pl-4 text-left active:bg-gray-100"
+                      >
+                        <Avatar
+                          chico
+                          foto={a.perfiles?.foto_url}
+                          activo={activos.has(a.perfil_id)}
+                        />
+                        <div
+                          className={`flex-1 min-w-0 flex items-center gap-2 py-2.5 pr-3 ${
+                            i < asistencias.length - 1 ? "border-b border-gray-200" : ""
+                          }`}
+                        >
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[16px] leading-5 text-gray-900 truncate">
+                              {a.perfiles?.nombre_completo} {a.perfiles?.apellido}
+                            </p>
+                            <p className="text-[13px] leading-4 text-gray-500 truncate mt-0.5">
+                              {tipo.label}
+                              {a.dentro_rango === false ? " · fuera de rango" : ""}
+                              {todas ? ` · ${a.sucursales?.nombre || ""}` : ""}
+                            </p>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p className="text-[15px] text-gray-500">
+                              {hora(a.created_at)}
+                            </p>
+                            {multiDia && (
+                              <p className="text-[12px] text-gray-400">
+                                {dia(a.created_at)}
+                              </p>
+                            )}
+                          </div>
+                          {a.foto_url ? (
+                            <ChevronRight size={18} className="text-gray-300 shrink-0" />
+                          ) : (
+                            <span className="w-[18px] shrink-0" />
+                          )}
+                        </div>
+                      </Fila>
+                    );
+                  })}
+                </div>
+                <p className="text-[13px] text-gray-500 px-4 mt-2">
+                  Toca un registro para ver la foto.
+                </p>
+              </div>
+            </>
+          )}
         </TabsContent>
 
-        {/* JORNADAS */}
         <TabsContent value="jornadas">
-          <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Empleado</TableHead>
-                  <TableHead>Sucursal</TableHead>
-                  <TableHead>Entrada</TableHead>
-                  <TableHead>Salida</TableHead>
-                  <TableHead>Duración</TableHead>
-                  <TableHead>Estado</TableHead>
-                  <TableHead></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {loading ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={6}
-                      className="text-center py-8 text-gray-400 text-sm"
+          {jornadas.length === 0 ? (
+            vacio("Sin jornadas en este período")
+          ) : (
+            <>
+              <div className="hidden md:grid grid-cols-2 xl:grid-cols-3 gap-4">
+                {jornadas.map((j) => {
+                  const activo = !j.fin_at && activos.has(j.perfil_id);
+                  return (
+                    <div
+                      key={j.id}
+                      className="bg-white rounded-2xl border border-gray-100 p-4"
                     >
-                      Cargando...
-                    </TableCell>
-                  </TableRow>
-                ) : jornadas.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={6}
-                      className="text-center py-8 text-gray-400 text-sm"
-                    >
-                      Sin jornadas en este período
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  jornadas.map((j) => (
-                    <TableRow key={j.id}>
-                      <TableCell>
-                        <p className="text-sm font-medium text-gray-900">
-                          {(j.perfiles as any)?.nombre_completo}{" "}
-                          {(j.perfiles as any)?.apellido}
-                        </p>
-                      </TableCell>
-                      <TableCell className="text-sm text-gray-500">
-                        {(j.sucursales as any)?.nombre}
-                      </TableCell>
-                      <TableCell className="text-sm text-gray-500">
-                        {new Date(j.inicio_at).toLocaleTimeString("es-MX", {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </TableCell>
-                      <TableCell className="text-sm text-gray-500">
-                        {j.fin_at
-                          ? new Date(j.fin_at).toLocaleTimeString("es-MX", {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })
-                          : "—"}
-                      </TableCell>
-                      <TableCell className="text-sm font-medium text-gray-900">
-                        {j.duracion_minutos ? (
-                          formatHoras(j.duracion_minutos)
-                        ) : (
-                          <span className="text-green-600 text-xs">
-                            En turno
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell>
+                      <div className="flex items-center gap-3">
+                        <Avatar foto={j.perfiles?.foto_url} activo={activo} />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-semibold text-gray-900 truncate">
+                            {j.perfiles?.nombre_completo} {j.perfiles?.apellido}
+                          </p>
+                          <p className="text-xs text-gray-400 capitalize truncate">
+                            {multiDia ? dia(j.inicio_at) : j.perfiles?.rol}
+                            {todas ? ` · ${j.sucursales?.nombre || ""}` : ""}
+                          </p>
+                        </div>
+                        <button
+                          onClick={() => abrirAjuste(j)}
+                          title="Corregir entrada o salida"
+                          className="text-gray-400 hover:text-gray-600 p-1"
+                        >
+                          <Pencil size={15} />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 mt-4 text-center">
+                        <div className="bg-gray-50 rounded-xl py-2">
+                          <p className="text-[11px] text-gray-400">Entrada</p>
+                          <p className="text-sm font-semibold text-gray-900">
+                            {hora(j.inicio_at)}
+                          </p>
+                        </div>
+                        <div className="bg-gray-50 rounded-xl py-2">
+                          <p className="text-[11px] text-gray-400">Salida</p>
+                          <p className="text-sm font-semibold text-gray-900">
+                            {hora(j.fin_at)}
+                          </p>
+                        </div>
+                        <div className="bg-gray-50 rounded-xl py-2">
+                          <p className="text-[11px] text-gray-400">Duración</p>
+                          <p className="text-sm font-semibold text-gray-900">
+                            {j.fin_at ? formatHoras(j.duracion_minutos) : "En curso"}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 mt-3">
                         <span
                           className={`text-xs px-2 py-0.5 rounded-full font-medium ${
                             j.fin_at
-                              ? "bg-gray-50 text-gray-600"
+                              ? "bg-gray-100 text-gray-600"
                               : "bg-green-50 text-green-700"
                           }`}
                         >
                           {j.fin_at ? "Completada" : "Activa"}
                         </span>
+                        {j.minutos_retardo > 0 && (
+                          <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-red-50 text-red-600">
+                            Retardo {j.minutos_retardo} min
+                          </span>
+                        )}
                         {j.ajuste_nota && (
                           <span
-                            className="ml-2 text-xs text-amber-600"
+                            className="text-xs text-amber-600"
                             title={j.ajuste_nota}
                           >
                             Ajustada
                           </span>
                         )}
-                      </TableCell>
-                      <TableCell>
-                        <button
-                          onClick={() => abrirAjuste(j)}
-                          title="Corregir entrada o salida"
-                          className="text-gray-400 hover:text-gray-600"
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="md:hidden" style={SISTEMA}>
+                <p className="text-[13px] uppercase tracking-wide text-gray-500 px-4 mb-1.5">
+                  {nombreSucursal}
+                </p>
+                <div className="bg-white rounded-xl overflow-hidden">
+                  {jornadas.map((j, i) => {
+                    const activo = !j.fin_at && activos.has(j.perfil_id);
+                    return (
+                      <button
+                        key={j.id}
+                        onClick={() => abrirAjuste(j)}
+                        className="w-full flex items-center gap-3 pl-4 text-left active:bg-gray-100"
+                      >
+                        <Avatar chico foto={j.perfiles?.foto_url} activo={activo} />
+                        <div
+                          className={`flex-1 min-w-0 flex items-center gap-2 py-2.5 pr-3 ${
+                            i < jornadas.length - 1 ? "border-b border-gray-200" : ""
+                          }`}
                         >
-                          <Pencil size={15} />
-                        </button>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[16px] leading-5 text-gray-900 truncate">
+                              {j.perfiles?.nombre_completo} {j.perfiles?.apellido}
+                            </p>
+                            <p className="text-[13px] leading-4 text-gray-500 truncate mt-0.5">
+                              {multiDia ? `${dia(j.inicio_at)} · ` : ""}
+                              {hora(j.inicio_at)} a {j.fin_at ? hora(j.fin_at) : "ahora"}
+                              {j.minutos_retardo > 0
+                                ? ` · retardo ${j.minutos_retardo} min`
+                                : ""}
+                              {todas ? ` · ${j.sucursales?.nombre || ""}` : ""}
+                            </p>
+                          </div>
+                          <p
+                            className={`text-[15px] shrink-0 ${
+                              j.fin_at ? "text-gray-500" : "text-green-600"
+                            }`}
+                          >
+                            {j.fin_at ? formatHoras(j.duracion_minutos) : "Activa"}
+                          </p>
+                          <ChevronRight size={18} className="text-gray-300 shrink-0" />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[13px] text-gray-500 px-4 mt-2">
+                  Toca una jornada para corregir su entrada o salida.
+                </p>
+              </div>
+            </>
+          )}
         </TabsContent>
       </Tabs>
 
