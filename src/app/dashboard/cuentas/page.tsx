@@ -130,7 +130,7 @@ export default function CuentasPage() {
               <TableHead>Unidad</TableHead>
               <TableHead className="text-right">Le deben (por cobrar)</TableHead>
               <TableHead className="text-right">Debe (por pagar)</TableHead>
-              <TableHead className="text-right">Crédito del dueño</TableHead>
+              <TableHead className="text-right">Crédito a favor</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -285,11 +285,11 @@ export default function CuentasPage() {
       </div>
 
       <h2 className="text-base font-semibold text-gray-900 mt-8 mb-1">
-        Consumos del dueño
+        Notas de crédito
       </h2>
       <p className="text-sm text-gray-400 mb-3">
-        Cada consumo genera una nota de crédito a favor de la unidad, que se
-        descuenta de lo que debe por su surtido.
+        Los consumos del dueño y las devoluciones generan una nota de crédito a
+        favor de la unidad, que se descuenta de lo que debe por su surtido.
       </p>
       <div className="bg-white rounded-xl border border-gray-100 overflow-x-auto">
         <Table>
@@ -298,8 +298,8 @@ export default function CuentasPage() {
               <TableHead>Nota</TableHead>
               <TableHead>Fecha</TableHead>
               <TableHead>Unidad</TableHead>
-              <TableHead>Autorizó</TableHead>
-              <TableHead className="text-right">Consumo</TableHead>
+              <TableHead>Concepto</TableHead>
+              <TableHead className="text-right">Importe</TableHead>
               <TableHead className="text-right">Por aplicar</TableHead>
             </TableRow>
           </TableHeader>
@@ -314,7 +314,8 @@ export default function CuentasPage() {
                   {nombreUnidad(n.unidad_id)}
                 </TableCell>
                 <TableCell className="text-gray-900">
-                  {n.dueno?.nombre_completo || "—"}
+                  {n.concepto}
+                  {n.dueno?.nombre_completo ? `, autorizó ${n.dueno.nombre_completo}` : ""}
                 </TableCell>
                 <TableCell className="text-right text-gray-700">
                   {pesos(Number(n.monto))}
@@ -329,7 +330,7 @@ export default function CuentasPage() {
             {notas.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} className="text-center text-gray-400 py-8">
-                  Aún no hay consumos del dueño.
+                  Aún no hay notas de crédito.
                 </TableCell>
               </TableRow>
             )}
