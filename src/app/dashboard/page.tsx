@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import NominaVsVentas from "@/components/dashboard/NominaVsVentas";
+import Cumpleanos from "@/components/dashboard/Cumpleanos";
 
 export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
@@ -195,6 +196,8 @@ export default function DashboardPage() {
           })}
         </p>
       </div>
+
+      <Cumpleanos />
 
       {/* MÉTRICAS PRINCIPALES */}
       <div

@@ -26,7 +26,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { DollarSign, TrendingUp, CreditCard, Smartphone } from "lucide-react";
+import { DollarSign, TrendingUp, CreditCard, Smartphone, Users } from "lucide-react";
+import ActivosAhora from "@/components/dashboard/ActivosAhora";
 
 function fechaLocal(d: Date) {
   const mes = String(d.getMonth() + 1).padStart(2, "0");
@@ -81,7 +82,7 @@ export default function CortesPage() {
       supabase
         .from("jornadas")
         .select(
-          "perfil_id, inicio_at, fin_at, perfiles(salario_diario, hora_entrada, hora_salida)",
+          "perfil_id, inicio_at, fin_at, perfiles(nombre_completo, apellido, rol, foto_url, salario_diario, hora_entrada, hora_salida)",
         )
         .eq("sucursal_id", corte.sucursal_id)
         .gte("inicio_at", inicio.toISOString())
@@ -114,6 +115,7 @@ export default function CortesPage() {
     };
     const tope = Math.min(Date.now(), fin.getTime());
     const empleados = new Set<string>();
+    const personal: any[] = [];
     let nomina = 0;
     for (const j of (jornadas.data || []) as any[]) {
       const perfil = Array.isArray(j.perfiles) ? j.perfiles[0] : j.perfiles;
@@ -130,6 +132,16 @@ export default function CortesPage() {
       nomina +=
         (Number(perfil?.salario_diario) || 0) *
         Math.min(1, trabajados / minutosJornada);
+      if (!empleados.has(j.perfil_id)) {
+        personal.push({
+          id: j.perfil_id,
+          nombre: `${perfil?.nombre_completo || "Empleado"} ${perfil?.apellido || ""}`.trim(),
+          rol: perfil?.rol || "",
+          foto: perfil?.foto_url || null,
+          entrada: j.inicio_at,
+          salida: j.fin_at,
+        });
+      }
       empleados.add(j.perfil_id);
     }
 
@@ -142,6 +154,7 @@ export default function CortesPage() {
       nomina,
       costoVendido,
       empleados: empleados.size,
+      personal,
       sinTabla: !!gastos.error,
     });
   }
@@ -318,7 +331,7 @@ export default function CortesPage() {
       </div>
 
       {/* MÉTRICAS */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
         <Card className="border-gray-100 shadow-none">
           <CardContent className="p-5">
             <div className="flex items-center justify-between mb-3">
@@ -369,6 +382,7 @@ export default function CortesPage() {
             </p>
           </CardContent>
         </Card>
+        <ActivosAhora sucursalId={sucursalFiltro} />
       </div>
 
       {/* TABLA */}
@@ -460,32 +474,32 @@ export default function CortesPage() {
 
       {/* MODAL DETALLE */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-4xl max-h-[92vh] overflow-y-auto p-6">
           <DialogHeader>
             <DialogTitle>Detalle del corte</DialogTitle>
           </DialogHeader>
           {corteActivo && (
-            <div className="space-y-4">
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-500">Sucursal</span>
-                <span className="font-medium">
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center gap-2 pr-8">
+                <span className="text-sm font-semibold text-gray-900 bg-gray-100 rounded-full px-3 py-1">
                   {corteActivo.sucursales?.nombre}
                 </span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-500">Cajero</span>
-                <span className="font-medium">
-                  {corteActivo.perfiles?.nombre_completo}
+                <span className="text-sm text-gray-600 bg-gray-100 rounded-full px-3 py-1">
+                  Cajero: {corteActivo.perfiles?.nombre_completo}
                 </span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-500">Fecha</span>
-                <span className="font-medium">
-                  {new Date(corteActivo.cerrado_at).toLocaleString("es-MX")}
+                <span className="text-sm text-gray-600 bg-gray-100 rounded-full px-3 py-1">
+                  {new Date(corteActivo.cerrado_at).toLocaleString("es-MX", {
+                    day: "numeric",
+                    month: "long",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
                 </span>
               </div>
 
-              <div className="border-t border-gray-100 pt-4 space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+                <div className="space-y-5">
+              <div className="rounded-2xl bg-gray-50 p-5 space-y-3">
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">Fondo inicial</span>
                   <span>
@@ -560,7 +574,103 @@ export default function CortesPage() {
                 </div>
               </div>
 
-              <div className="border-t border-gray-100 pt-4 mt-4">
+              <div className="rounded-2xl border border-gray-100 p-5">
+                <p className="text-sm font-semibold text-gray-900">
+                  Productividad por vendedor
+                </p>
+                <p className="text-xs text-gray-400 mb-3">
+                  Ventas cobradas en la sucursal durante este turno
+                </p>
+                {cargandoProd ? (
+                  <p className="text-sm text-gray-400">Calculando...</p>
+                ) : productividad.length === 0 ? (
+                  <p className="text-sm text-gray-400">
+                    No hubo ventas en este turno.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {productividad.map((v, i) => {
+                      const maximo = productividad[0].ventas || 1;
+                      return (
+                        <div key={v.id}>
+                          <div className="flex items-baseline justify-between gap-3 text-sm">
+                            <span className="font-medium text-gray-900 truncate">
+                              {i + 1}. {v.nombre}
+                            </span>
+                            <span className="font-semibold text-gray-900 shrink-0">
+                              ${v.ventas.toFixed(2)}
+                            </span>
+                          </div>
+                          <div className="mt-1 h-2.5 w-full rounded-full bg-gray-100 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${i === 0 ? "bg-green-500" : "bg-gray-400"}`}
+                              style={{ width: `${Math.max(3, (v.ventas / maximo) * 100)}%` }}
+                            />
+                          </div>
+                          <p className="mt-1 text-xs text-gray-500">
+                            {v.ordenes} ventas, ticket promedio ${v.promedio.toFixed(2)}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+                </div>
+                <div className="space-y-5">
+              <div
+                className="rounded-2xl p-5 text-white relative overflow-hidden"
+                style={{ background: "linear-gradient(120deg, #c4127a 0%, #7a0b4c 100%)" }}
+              >
+                <div className="absolute -right-8 -top-10 w-36 h-36 rounded-full bg-white/10" />
+                <div className="relative flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center">
+                    <Users size={22} />
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-3xl font-semibold leading-none">
+                      {resultado ? resultado.empleados : "..."}
+                    </p>
+                    <p className="text-xs text-white/80 mt-1">
+                      {resultado?.empleados === 1
+                        ? "persona trabajó ese día"
+                        : "personas trabajaron ese día"}
+                    </p>
+                  </div>
+                  <div className="flex -space-x-2">
+                    {(resultado?.personal || []).slice(0, 5).map((p: any) => (
+                      <img
+                        key={p.id}
+                        src={p.foto || "/logo_michoacana.jpg"}
+                        alt={p.nombre}
+                        title={p.nombre}
+                        className="w-9 h-9 rounded-full object-cover bg-white ring-2 ring-white/60"
+                      />
+                    ))}
+                  </div>
+                </div>
+                {(resultado?.personal || []).length > 0 && (
+                  <div className="relative flex flex-wrap gap-1.5 mt-4">
+                    {resultado.personal.map((p: any) => (
+                      <span
+                        key={p.id}
+                        className="text-[11px] bg-white/15 rounded-full px-2.5 py-1"
+                      >
+                        {p.nombre} ·{" "}
+                        {new Date(p.entrada).toLocaleTimeString("es-MX", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                        {p.salida
+                          ? ` a ${new Date(p.salida).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}`
+                          : " sin salida"}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-gray-100 p-5">
                 <p className="text-sm font-semibold text-gray-900">
                   Resultado del día
                 </p>
@@ -673,48 +783,7 @@ export default function CortesPage() {
                   })()
                 )}
               </div>
-
-              <div className="border-t border-gray-100 pt-4 mt-4">
-                <p className="text-sm font-semibold text-gray-900">
-                  Productividad por vendedor
-                </p>
-                <p className="text-xs text-gray-400 mb-3">
-                  Ventas cobradas en la sucursal durante este turno
-                </p>
-                {cargandoProd ? (
-                  <p className="text-sm text-gray-400">Calculando...</p>
-                ) : productividad.length === 0 ? (
-                  <p className="text-sm text-gray-400">
-                    No hubo ventas en este turno.
-                  </p>
-                ) : (
-                  <div className="space-y-3">
-                    {productividad.map((v, i) => {
-                      const maximo = productividad[0].ventas || 1;
-                      return (
-                        <div key={v.id}>
-                          <div className="flex items-baseline justify-between gap-3 text-sm">
-                            <span className="font-medium text-gray-900 truncate">
-                              {i + 1}. {v.nombre}
-                            </span>
-                            <span className="font-semibold text-gray-900 shrink-0">
-                              ${v.ventas.toFixed(2)}
-                            </span>
-                          </div>
-                          <div className="mt-1 h-2.5 w-full rounded-full bg-gray-100 overflow-hidden">
-                            <div
-                              className={`h-full rounded-full ${i === 0 ? "bg-green-500" : "bg-gray-400"}`}
-                              style={{ width: `${Math.max(3, (v.ventas / maximo) * 100)}%` }}
-                            />
-                          </div>
-                          <p className="mt-1 text-xs text-gray-500">
-                            {v.ordenes} ventas, ticket promedio ${v.promedio.toFixed(2)}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                </div>
               </div>
             </div>
           )}
