@@ -535,6 +535,14 @@ export default function AsistenciaPage() {
                             Retardo {j.minutos_retardo} min
                           </span>
                         )}
+                        {j.salida_anticipada && (
+                          <span
+                            className="text-xs px-2 py-0.5 rounded-full font-medium bg-amber-50 text-amber-700"
+                            title={j.motivo_salida || ""}
+                          >
+                            Salió antes
+                          </span>
+                        )}
                         {j.ajuste_nota && (
                           <span
                             className="text-xs text-amber-600"
@@ -544,6 +552,11 @@ export default function AsistenciaPage() {
                           </span>
                         )}
                       </div>
+                      {j.salida_anticipada && j.motivo_salida && (
+                        <p className="text-xs text-amber-700 mt-2">
+                          Motivo de la salida: {j.motivo_salida}
+                        </p>
+                      )}
                     </div>
                   );
                 })}
@@ -578,6 +591,7 @@ export default function AsistenciaPage() {
                               {j.minutos_retardo > 0
                                 ? ` · retardo ${j.minutos_retardo} min`
                                 : ""}
+                              {j.salida_anticipada ? " · salió antes" : ""}
                               {todas ? ` · ${j.sucursales?.nombre || ""}` : ""}
                             </p>
                           </div>

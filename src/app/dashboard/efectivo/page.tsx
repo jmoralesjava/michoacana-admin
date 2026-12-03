@@ -22,6 +22,7 @@ const TIPOS: Record<string, { label: string; clase: string }> = {
   nomina: { label: "Nómina", clase: "bg-teal-50 text-teal-700" },
   gasto: { label: "Gasto", clase: "bg-amber-50 text-amber-700" },
 };
+const AJUSTE = { label: "Ajuste", clase: "bg-gray-100 text-gray-600" };
 
 function fechaLocal(d: Date) {
   const p = (n: number) => String(n).padStart(2, "0");
@@ -38,6 +39,47 @@ export default function EfectivoPage() {
   const [hasta, setHasta] = useState(fechaLocal(new Date()));
   const [cargando, setCargando] = useState(true);
   const [fallo, setFallo] = useState("");
+  const [esAdmin, setEsAdmin] = useState(false);
+  useEffect(() => {
+    try {
+      const perfil = JSON.parse(localStorage.getItem("perfil_admin") || "null");
+      setEsAdmin(perfil?.rol === "administrador");
+    } catch {}
+  }, []);
+
+  async function cancelar(m: any) {
+    const motivo = prompt(
+      `Cancelar E-${m.folio} por ${pesos(Number(m.monto))}.${
+        m.tipo === "nomina"
+          ? " También se cancela el pago de nómina y la semana queda pendiente de pago."
+          : ""
+      }\n\nEscribe el motivo:`,
+    );
+    if (!motivo || !motivo.trim()) return;
+    const { error } = await supabase.rpc("cancelar_movimiento_efectivo", {
+      p_id: m.id,
+      p_motivo: motivo.trim(),
+    });
+    if (error) return alert(`No se pudo cancelar: ${error.message}`);
+    cargar();
+  }
+
+  async function ajustar() {
+    const texto = prompt(
+      `El sistema calcula ${pesos(resguardo)} guardados de cortes anteriores.\n\n¿Cuánto efectivo hay realmente guardado en la unidad?`,
+    );
+    if (texto === null) return;
+    const real = parseFloat(texto.replace(/[$,\s]/g, ""));
+    if (isNaN(real) || real < 0) return alert("Escribe una cantidad válida");
+    const nota = prompt("Motivo del ajuste (opcional):", "Saldo inicial") || "";
+    const { error } = await supabase.rpc("ajustar_efectivo_guardado", {
+      p_sucursal: unidad,
+      p_real: real,
+      p_nota: nota,
+    });
+    if (error) return alert(`No se pudo ajustar: ${error.message}`);
+    cargar();
+  }
 
   useEffect(() => {
     async function iniciar() {
@@ -89,7 +131,7 @@ export default function EfectivoPage() {
   const resguardo = Number(estado?.resguardo || 0);
   const suma = (t: string) =>
     movimientos
-      .filter((m) => m.tipo === t)
+      .filter((m) => m.tipo === t && !m.cancelado_at)
       .reduce((s, m) => s + Number(m.monto || 0), 0);
   const visibles = movimientos.filter((m) => tipo === "todos" || m.tipo === tipo);
 
@@ -163,6 +205,14 @@ export default function EfectivoPage() {
               Salió más efectivo del que tienen registrado los cortes.
             </p>
           )}
+          {esAdmin && (
+            <button
+              onClick={ajustar}
+              className="text-xs font-medium text-blue-600 hover:underline mt-2"
+            >
+              Ajustar al efectivo real
+            </button>
+          )}
         </div>
       </div>
 
@@ -207,11 +257,12 @@ export default function EfectivoPage() {
               <TableHead className="text-right">De la caja</TableHead>
               <TableHead className="text-right">Del guardado</TableHead>
               <TableHead className="text-right">Total</TableHead>
+              <TableHead></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {visibles.map((m) => (
-              <TableRow key={m.id}>
+              <TableRow key={m.id} className={m.cancelado_at ? "opacity-50" : ""}>
                 <TableCell className="text-sm text-gray-500">E-{m.folio}</TableCell>
                 <TableCell className="text-sm text-gray-500">
                   {new Date(m.created_at).toLocaleString("es-MX", {
@@ -223,12 +274,19 @@ export default function EfectivoPage() {
                 </TableCell>
                 <TableCell>
                   <span
-                    className={`text-xs px-2 py-0.5 rounded-full font-medium ${TIPOS[m.tipo]?.clase || ""}`}
+                    className={`text-xs px-2 py-0.5 rounded-full font-medium ${(TIPOS[m.tipo] || AJUSTE).clase}`}
                   >
-                    {TIPOS[m.tipo]?.label || m.tipo}
+                    {(TIPOS[m.tipo] || AJUSTE).label}
                   </span>
                 </TableCell>
-                <TableCell className="text-gray-900">{m.concepto || "—"}</TableCell>
+                <TableCell className="text-gray-900">
+                  {m.concepto || "—"}
+                  {m.cancelado_at && (
+                    <span className="block text-xs text-red-600">
+                      Cancelado: {m.cancelado_motivo || "sin motivo"}
+                    </span>
+                  )}
+                </TableCell>
                 <TableCell className="text-gray-700">
                   {m.perfiles?.nombre_completo || "—"}
                 </TableCell>
@@ -238,14 +296,27 @@ export default function EfectivoPage() {
                 <TableCell className="text-right text-gray-700">
                   {pesos(Number(m.monto_resguardo))}
                 </TableCell>
-                <TableCell className="text-right font-medium text-gray-900">
+                <TableCell
+                  className={`text-right font-medium text-gray-900 ${m.cancelado_at ? "line-through" : ""}`}
+                >
+                  {m.tipo === "ajuste" && Number(m.monto_resguardo) < 0 ? "+" : ""}
                   {pesos(Number(m.monto))}
+                </TableCell>
+                <TableCell className="text-right">
+                  {esAdmin && !m.cancelado_at && m.tipo !== "ajuste" && (
+                    <button
+                      onClick={() => cancelar(m)}
+                      className="text-xs text-red-600 hover:underline"
+                    >
+                      Cancelar
+                    </button>
+                  )}
                 </TableCell>
               </TableRow>
             ))}
             {visibles.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="text-center text-gray-400 py-8">
+                <TableCell colSpan={9} className="text-center text-gray-400 py-8">
                   {cargando ? "Cargando..." : "No hay salidas en este período."}
                 </TableCell>
               </TableRow>

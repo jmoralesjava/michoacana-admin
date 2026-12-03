@@ -26,6 +26,26 @@ export default function CuentasPage() {
   const [soloSaldo, setSoloSaldo] = useState(true);
   const [cargando, setCargando] = useState(true);
   const [fallo, setFallo] = useState("");
+  const [esAdmin, setEsAdmin] = useState(false);
+  useEffect(() => {
+    try {
+      const perfil = JSON.parse(localStorage.getItem("perfil_admin") || "null");
+      setEsAdmin(perfil?.rol === "administrador");
+    } catch {}
+  }, []);
+
+  async function cancelarPago(g: any) {
+    const motivo = prompt(
+      `Cancelar el pago de ${pesos(Number(g.monto))}. El pedido vuelve a deber ese monto.\n\nEscribe el motivo:`,
+    );
+    if (!motivo || !motivo.trim()) return;
+    const { error } = await supabase.rpc("cancelar_pago_surtido", {
+      p_pago: g.id,
+      p_motivo: motivo.trim(),
+    });
+    if (error) return alert(`No se pudo cancelar: ${error.message}`);
+    window.location.reload();
+  }
 
   useEffect(() => {
     async function cargar() {
@@ -248,13 +268,14 @@ export default function CuentasPage() {
               <TableHead>Recibió el pago</TableHead>
               <TableHead>Método</TableHead>
               <TableHead className="text-right">Monto</TableHead>
+              <TableHead></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {pagos.map((g) => {
               const p = pedidos.find((x) => x.id === g.pedido_id);
               return (
-                <TableRow key={g.id}>
+                <TableRow key={g.id} className={g.cancelado_at ? "opacity-50" : ""}>
                   <TableCell className="text-sm text-gray-500">
                     {new Date(g.created_at).toLocaleString("es-MX")}
                   </TableCell>
@@ -267,15 +288,33 @@ export default function CuentasPage() {
                   <TableCell className="text-sm text-gray-600 capitalize">
                     {g.metodo === "nota_credito" ? "Nota de crédito" : g.metodo}
                   </TableCell>
-                  <TableCell className="text-right font-medium text-gray-900">
+                  <TableCell
+                    className={`text-right font-medium text-gray-900 ${g.cancelado_at ? "line-through" : ""}`}
+                  >
                     {pesos(Number(g.monto))}
+                  </TableCell>
+                  <TableCell className="text-right text-xs">
+                    {g.cancelado_at ? (
+                      <span className="text-red-600" title={g.cancelado_motivo || ""}>
+                        Cancelado
+                      </span>
+                    ) : (
+                      esAdmin && (
+                        <button
+                          onClick={() => cancelarPago(g)}
+                          className="text-red-600 hover:underline"
+                        >
+                          Cancelar
+                        </button>
+                      )
+                    )}
                   </TableCell>
                 </TableRow>
               );
             })}
             {pagos.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="text-center text-gray-400 py-8">
+                <TableCell colSpan={6} className="text-center text-gray-400 py-8">
                   Aún no hay pagos registrados.
                 </TableCell>
               </TableRow>
