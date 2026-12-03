@@ -64,7 +64,7 @@ export default function CortesPage() {
     const fin = new Date(inicio.getTime() + 86400000);
     const diasMes = new Date(dia.getFullYear(), dia.getMonth() + 1, 0).getDate();
 
-    const [ordenes, gastos, jornadas] = await Promise.all([
+    const [ordenes, gastos, jornadas, vendidos] = await Promise.all([
       supabase
         .from("ordenes")
         .select("total, total_con_descuento")
@@ -86,7 +86,18 @@ export default function CortesPage() {
         .eq("sucursal_id", corte.sucursal_id)
         .gte("inicio_at", inicio.toISOString())
         .lt("inicio_at", fin.toISOString()),
+      supabase
+        .from("orden_items")
+        .select("cantidad, costo_unitario, ordenes!inner(sucursal_id, estado, cerrada_at)")
+        .eq("ordenes.sucursal_id", corte.sucursal_id)
+        .eq("ordenes.estado", "cerrada")
+        .gte("ordenes.cerrada_at", inicio.toISOString())
+        .lt("ordenes.cerrada_at", fin.toISOString()),
     ]);
+    const costoVendido = (vendidos.data || []).reduce(
+      (s, x: any) => s + Number(x.cantidad || 0) * Number(x.costo_unitario || 0),
+      0,
+    );
 
     const ventas = (ordenes.data || []).reduce(
       (s, o) => s + (Number(o.total_con_descuento ?? o.total) || 0),
@@ -129,6 +140,7 @@ export default function CortesPage() {
       fijos,
       totalFijos: fijos.reduce((s, g) => s + g.diario, 0),
       nomina,
+      costoVendido,
       empleados: empleados.size,
       sinTabla: !!gastos.error,
     });
@@ -556,7 +568,8 @@ export default function CortesPage() {
                   <p className="text-sm text-gray-400 mt-2">Calculando...</p>
                 ) : (
                   (() => {
-                    const costos = resultado.totalFijos + resultado.nomina;
+                    const costos =
+                      resultado.totalFijos + resultado.nomina + resultado.costoVendido;
                     const neto = resultado.ventas - costos;
                     const gana = neto >= 0;
                     const pct = (n: number) =>
@@ -588,8 +601,8 @@ export default function CortesPage() {
                           </p>
                           <p className="text-xs text-gray-600 mt-1">
                             {gana
-                              ? `La venta cubrió gastos fijos y nómina. Para salir a mano bastaban $${costos.toFixed(2)}.`
-                              : `Faltó vender $${Math.abs(neto).toFixed(2)} para cubrir gastos fijos y nómina.`}
+                              ? "La venta cubrió el costo del producto, los gastos fijos y la nómina."
+                              : `Faltaron $${Math.abs(neto).toFixed(2)} para cubrir el costo del producto, los gastos fijos y la nómina.`}
                           </p>
                         </div>
                         <div className="space-y-2 text-sm">
@@ -598,6 +611,17 @@ export default function CortesPage() {
                             <span className="font-medium">
                               ${resultado.ventas.toFixed(2)}
                             </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-gray-500">
+                              Costo de lo vendido
+                              <span className="block text-xs text-gray-400">
+                                {resultado.costoVendido > 0
+                                  ? pct(resultado.costoVendido)
+                                  : "aún sin costos registrados"}
+                              </span>
+                            </span>
+                            <span>−${resultado.costoVendido.toFixed(2)}</span>
                           </div>
                           <div className="flex justify-between">
                             <span className="text-gray-500">
@@ -640,8 +664,9 @@ export default function CortesPage() {
                         </div>
                         <p className="text-xs text-gray-400 mt-3">
                           Cada gasto mensual se divide entre los{" "}
-                          {resultado.diasMes} días del mes. Todavía no incluye
-                          el costo del producto vendido.
+                          {resultado.diasMes} días del mes. El costo de lo vendido
+                          es lo que la sucursal pagó por ese producto más los
+                          insumos de servicio.
                         </p>
                       </>
                     );

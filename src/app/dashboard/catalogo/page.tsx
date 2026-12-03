@@ -352,6 +352,25 @@ export default function CatalogoPage() {
     setRecetaItems(data || []);
   }
 
+  async function cambiarUso(tabla: string, item: any) {
+    const uso = item.uso === "servicio" ? "fabricacion" : "servicio";
+    const { data, error } = await supabase
+      .from(tabla)
+      .update({ uso })
+      .eq("id", item.id)
+      .select("id");
+    if (error || !data || data.length === 0) {
+      alert(
+        `No se pudo guardar: ${error?.message || "la base no aplicó el cambio (permisos)"}`,
+      );
+      return;
+    }
+    const aplicar = (lista: any[]) =>
+      lista.map((x) => (x.id === item.id ? { ...x, uso } : x));
+    if (tabla === "producto_insumos") setRecetaItems(aplicar);
+    else setRecetaVarianteItems(aplicar);
+  }
+
   async function eliminarInsumoReceta(id: string) {
     await supabase.from("producto_insumos").delete().eq("id", id);
     const { data } = await supabase
@@ -1033,6 +1052,11 @@ export default function CatalogoPage() {
                 </p>
                 <RecetaForm insumos={insumos} onAgregar={agregarInsumoReceta} />
                 <div className="mt-3 space-y-2">
+                  <p className="text-xs text-gray-400 mb-2">
+                    Fabricación se descuenta en la fábrica al producir. Servicio
+                    se descuenta en la sucursal al vender (cono, vaso,
+                    servilleta). Toca la etiqueta para cambiarla.
+                  </p>
                   {recetaItems.length === 0 ? (
                     <p className="text-sm text-gray-400 text-center py-4">
                       Sin insumos en la receta
@@ -1047,6 +1071,17 @@ export default function CatalogoPage() {
                           {(item.insumos as any)?.nombre}
                         </span>
                         <div className="flex items-center gap-3">
+                          <button
+                            onClick={() => cambiarUso("producto_insumos", item)}
+                            title="Cambiar entre fabricación y servicio"
+                            className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
+                              item.uso === "servicio"
+                                ? "bg-sky-50 text-sky-700"
+                                : "bg-gray-100 text-gray-600"
+                            }`}
+                          >
+                            {item.uso === "servicio" ? "Servicio" : "Fabricación"}
+                          </button>
                           <span className="text-sm text-gray-500">
                             {item.cantidad_usada}{" "}
                             {(item.insumos as any)?.unidad_medida}
@@ -1180,6 +1215,17 @@ export default function CatalogoPage() {
                                   {(item.insumos as any)?.nombre}
                                 </span>
                                 <div className="flex items-center gap-3">
+                          <button
+                            onClick={() => cambiarUso("variante_insumos", item)}
+                            title="Cambiar entre fabricación y servicio"
+                            className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
+                              item.uso === "servicio"
+                                ? "bg-sky-50 text-sky-700"
+                                : "bg-gray-100 text-gray-600"
+                            }`}
+                          >
+                            {item.uso === "servicio" ? "Servicio" : "Fabricación"}
+                          </button>
                                   <span className="text-sm text-gray-500">
                                     {item.cantidad_usada}{" "}
                                     {(item.insumos as any)?.unidad_medida}

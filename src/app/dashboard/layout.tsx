@@ -19,7 +19,7 @@ import {
   UserCheck,
   DollarSign,
   ShoppingCart,
-  Receipt, Truck, Star, ClipboardList, ArrowLeftRight, Wallet, Banknote, Undo2,
+  Receipt, Truck, Star, ClipboardList, ArrowLeftRight, Wallet, Banknote, Undo2, ShoppingBasket,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +29,7 @@ const navItems = [
   { href: "/dashboard/sucursales", label: "Sucursales", icon: MapPin },
   { href: "/dashboard/catalogo", label: "Catálogo", icon: ShoppingBag },
   { href: "/dashboard/insumos", label: "Insumos", icon: Package },
+  { href: "/dashboard/compras", label: "Compras", icon: ShoppingBasket },
   { href: "/dashboard/inventario", label: "Inventario", icon: ClipboardList },
   { href: "/dashboard/cuentas", label: "Cuentas", icon: ArrowLeftRight },
   { href: "/dashboard/mermas", label: "Mermas y devoluciones", icon: Undo2 },
