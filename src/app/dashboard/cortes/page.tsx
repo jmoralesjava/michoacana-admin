@@ -510,6 +510,27 @@ export default function CortesPage() {
                     ${Number(corteActivo.total_ventas || 0).toFixed(2)}
                   </span>
                 </div>
+                {Number(corteActivo.salidas_efectivo || 0) > 0 && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-gray-500">
+                      Nómina, gastos y recolecciones
+                    </span>
+                    <span>
+                      −${Number(corteActivo.salidas_efectivo).toFixed(2)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">Efectivo esperado en caja</span>
+                  <span>
+                    $
+                    {(
+                      Number(corteActivo.fondo_inicial || 0) +
+                      Number(corteActivo.ventas_efectivo || 0) -
+                      Number(corteActivo.salidas_efectivo || 0)
+                    ).toFixed(2)}
+                  </span>
+                </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">Efectivo contado</span>
                   <span>
