@@ -30,6 +30,8 @@ export default function MermasPage() {
   const [hasta, setHasta] = useState(fechaLocal(new Date()));
   const [mermas, setMermas] = useState<any[]>([]);
   const [devoluciones, setDevoluciones] = useState<any[]>([]);
+  const [conteos, setConteos] = useState<any[]>([]);
+  const [conteoAbierto, setConteoAbierto] = useState<string | null>(null);
   const [nombres, setNombres] = useState<Record<string, string>>({});
   const [cargando, setCargando] = useState(true);
   const [fallo, setFallo] = useState("");
@@ -72,7 +74,17 @@ export default function MermasPage() {
       qd = qd.or(`unidad_id.eq.${unidad},proveedor_id.eq.${unidad}`);
     }
 
-    const [m, d] = await Promise.all([qm, qd]);
+    let qc = supabase
+      .from("conteos")
+      .select("*, conteo_items(*), perfiles:registrado_por(nombre_completo)")
+      .gte("created_at", inicio)
+      .lte("created_at", fin)
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (unidad !== "todas") qc = qc.eq("unidad_id", unidad);
+
+    const [m, d, c] = await Promise.all([qm, qd, qc]);
+    setConteos(c.data || []);
     setFallo(m.error?.message || d.error?.message || "");
     const filas = m.data || [];
 
@@ -230,6 +242,100 @@ export default function MermasPage() {
             )}
           </TableBody>
         </Table>
+      </div>
+
+      <h2 className="text-base font-semibold text-gray-900 mb-1">Conteos físicos</h2>
+      <p className="text-sm text-gray-400 mb-3">
+        Lo que se contó contra lo que esperaba el sistema. Toca un conteo para ver
+        cada artículo.
+      </p>
+      <div className="bg-white rounded-xl border border-gray-100 divide-y divide-gray-100 mb-8">
+        {conteos.map((c) => {
+          const items = (c.conteo_items || []).slice().sort(
+            (a: any, b: any) => Number(a.diferencia) - Number(b.diferencia),
+          );
+          const abierto = conteoAbierto === c.id;
+          return (
+            <div key={c.id}>
+              <button
+                onClick={() => setConteoAbierto(abierto ? null : c.id)}
+                className="w-full flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-gray-50"
+              >
+                <span className="text-sm font-medium text-gray-900">
+                  Conteo {c.folio} · {nombreUnidad(c.unidad_id)}
+                </span>
+                <span className="text-xs text-gray-400 mr-auto">
+                  {new Date(c.created_at).toLocaleString("es-MX", {
+                    day: "2-digit",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                  {c.perfiles?.nombre_completo ? ` · ${c.perfiles.nombre_completo}` : ""}
+                  {` · ${items.length} artículos`}
+                </span>
+                <span className="text-sm text-red-600">
+                  Faltante {pesos(Number(c.faltante))}
+                </span>
+                <span className="text-sm text-gray-600">
+                  Sobrante {pesos(Number(c.sobrante))}
+                </span>
+              </button>
+              {abierto && (
+                <div className="px-4 pb-3 overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Artículo</TableHead>
+                        <TableHead className="text-right">Sistema</TableHead>
+                        <TableHead className="text-right">Contado</TableHead>
+                        <TableHead className="text-right">Diferencia</TableHead>
+                        <TableHead className="text-right">Importe</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {items.map((x: any) => {
+                        const dif = Number(x.diferencia);
+                        return (
+                          <TableRow key={x.id}>
+                            <TableCell className="text-gray-900">{x.nombre}</TableCell>
+                            <TableCell className="text-right text-gray-600">
+                              {numero(Number(x.sistema))} {x.unidad}
+                            </TableCell>
+                            <TableCell className="text-right text-gray-600">
+                              {numero(Number(x.contado))} {x.unidad}
+                            </TableCell>
+                            <TableCell
+                              className={`text-right font-medium ${
+                                Math.abs(dif) < 0.0001
+                                  ? "text-green-700"
+                                  : dif < 0
+                                    ? "text-red-600"
+                                    : "text-amber-700"
+                              }`}
+                            >
+                              {Math.abs(dif) < 0.0001
+                                ? "Coincide"
+                                : `${dif > 0 ? "+" : "−"}${numero(Math.abs(dif))}`}
+                            </TableCell>
+                            <TableCell className="text-right text-gray-700">
+                              {pesos(Math.abs(dif) * Number(x.costo_unitario || 0))}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </div>
+          );
+        })}
+        {conteos.length === 0 && (
+          <p className="text-sm text-gray-400 text-center py-8">
+            {cargando ? "Cargando..." : "No hay conteos en este período."}
+          </p>
+        )}
       </div>
 
       <h2 className="text-base font-semibold text-gray-900 mb-3">Devoluciones</h2>

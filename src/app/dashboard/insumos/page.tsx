@@ -28,7 +28,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, Trash2, AlertTriangle } from "lucide-react";
+import { Plus, Trash2, AlertTriangle, FlaskConical } from "lucide-react";
+import RecetaInsumo from "@/components/dashboard/RecetaInsumo";
 
 const UNIDADES = [
   "pieza",
@@ -47,6 +48,7 @@ export default function InsumosPage() {
   const [inventario, setInventario] = useState<any[]>([]);
   const [sucursales, setSucursales] = useState<any[]>([]);
   const [dialogInsumo, setDialogInsumo] = useState(false);
+  const [insumoReceta, setInsumoReceta] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState({
     nombre: "",
@@ -377,12 +379,25 @@ export default function InsumosPage() {
                         />
                       </TableCell>
                       <TableCell>
-                        <button
-                          onClick={() => eliminarInsumo(i.id)}
-                          className="text-gray-300 hover:text-red-500"
-                        >
-                          <Trash2 size={15} />
-                        </button>
+                        <div className="flex items-center gap-3">
+                          <button
+                            onClick={() => setInsumoReceta(i)}
+                            title="Receta de producción a granel"
+                            className={
+                              Number(i.lote_rinde) > 0
+                                ? "text-pink-600 hover:text-pink-800"
+                                : "text-gray-300 hover:text-gray-600"
+                            }
+                          >
+                            <FlaskConical size={15} />
+                          </button>
+                          <button
+                            onClick={() => eliminarInsumo(i.id)}
+                            className="text-gray-300 hover:text-red-500"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -536,6 +551,15 @@ export default function InsumosPage() {
           </div>
         </TabsContent>
       </Tabs>
+
+      {insumoReceta && (
+        <RecetaInsumo
+          insumo={insumoReceta}
+          insumos={insumos}
+          onCerrar={() => setInsumoReceta(null)}
+          onGuardado={cargarTodo}
+        />
+      )}
     </div>
   );
 }
