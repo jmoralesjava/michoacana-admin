@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import Guia from "@/components/dashboard/Guia";
 import {
   Plus,
   Search,
@@ -485,6 +486,9 @@ export default function ComprasPage() {
               Lo que se compra a proveedores entra al inventario y fija el costo
               de cada insumo.
             </p>
+            <div className="mt-3">
+              <Guia tema="compras" claro />
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             {unidades.length > 1 && (

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import Guia from "@/components/dashboard/Guia";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -603,6 +604,9 @@ export default function CatalogoPage() {
         <p className="text-sm text-gray-400 mt-1">
           Gestiona categorías, productos y extras
         </p>
+        <div className="mt-2">
+          <Guia tema="granel" />
+        </div>
       </div>
 
       <div className="flex gap-1 bg-gray-100 p-1 rounded-lg mb-6 w-fit">

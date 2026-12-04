@@ -30,6 +30,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plus, Trash2, AlertTriangle, FlaskConical } from "lucide-react";
 import RecetaInsumo from "@/components/dashboard/RecetaInsumo";
+import Guia from "@/components/dashboard/Guia";
 
 const UNIDADES = [
   "pieza",
@@ -172,6 +173,9 @@ export default function InsumosPage() {
               </span>
             )}
           </p>
+          <div className="mt-2">
+            <Guia tema="granel" />
+          </div>
         </div>
         <Dialog open={dialogInsumo} onOpenChange={setDialogInsumo}>
           <DialogTrigger asChild>

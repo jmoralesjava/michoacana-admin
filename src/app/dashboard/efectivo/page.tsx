@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import Guia from "@/components/dashboard/Guia";
 import {
   Table,
   TableBody,
@@ -145,6 +146,9 @@ export default function EfectivoPage() {
           Cuánto efectivo hay en cada unidad y cada salida: nómina, gastos y lo
           que recoge el supervisor
         </p>
+        <div className="mt-2">
+          <Guia tema="efectivo" />
+        </div>
       </div>
 
       <div className="flex flex-wrap items-end gap-3 mb-5">
