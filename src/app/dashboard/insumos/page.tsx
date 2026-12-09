@@ -51,7 +51,11 @@ export default function InsumosPage() {
   const [dialogInsumo, setDialogInsumo] = useState(false);
   const [insumoReceta, setInsumoReceta] = useState<any>(null);
   const [loading, setLoading] = useState(false);
+  const [buscar, setBuscar] = useState("");
+  const [familia, setFamilia] = useState("todas");
   const [form, setForm] = useState({
+    codigo: "",
+    familia: "",
     nombre: "",
     unidad_medida: "pieza",
     unidad_compra: "pieza",
@@ -87,6 +91,8 @@ export default function InsumosPage() {
     const { data: insumo } = await supabase
       .from("insumos")
       .insert({
+        codigo: form.codigo.trim() || null,
+        familia: form.familia.trim() || null,
         nombre: form.nombre,
         unidad_medida: form.unidad_medida,
         unidad_compra: form.unidad_compra,
@@ -112,6 +118,8 @@ export default function InsumosPage() {
     setLoading(false);
     setDialogInsumo(false);
     setForm({
+      codigo: "",
+      familia: "",
       nombre: "",
       unidad_medida: "pieza",
       unidad_compra: "pieza",
@@ -160,6 +168,18 @@ export default function InsumosPage() {
     (i) => i.cantidad_actual <= (i.insumos as any)?.stock_minimo,
   );
 
+  const familias = [
+    ...new Set(insumos.map((i) => i.familia).filter(Boolean)),
+  ].sort() as string[];
+  const texto = buscar.trim().toLowerCase();
+  const visibles = insumos.filter(
+    (i) =>
+      (familia === "todas" || i.familia === familia) &&
+      (!texto ||
+        i.nombre.toLowerCase().includes(texto) ||
+        String(i.codigo || "").toLowerCase().includes(texto)),
+  );
+
   return (
     <div>
       <div className="flex items-center justify-between mb-8">
@@ -189,6 +209,30 @@ export default function InsumosPage() {
               <DialogTitle>Nuevo insumo</DialogTitle>
             </DialogHeader>
             <div className="space-y-4 pt-2">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label>Código</Label>
+                  <Input
+                    value={form.codigo}
+                    onChange={(e) => setForm({ ...form, codigo: e.target.value })}
+                    placeholder="201006"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Familia</Label>
+                  <Input
+                    list="familias-insumo"
+                    value={form.familia}
+                    onChange={(e) => setForm({ ...form, familia: e.target.value })}
+                    placeholder="Chocolates y polvos"
+                  />
+                  <datalist id="familias-insumo">
+                    {familias.map((f) => (
+                      <option key={f} value={f} />
+                    ))}
+                  </datalist>
+                </div>
+              </div>
               <div className="space-y-1.5">
                 <Label>Nombre *</Label>
                 <Input
@@ -323,6 +367,29 @@ export default function InsumosPage() {
 
         {/* CATÁLOGO */}
         <TabsContent value="catalogo">
+          <div className="flex flex-col sm:flex-row gap-3 mb-4">
+            <Input
+              className="sm:flex-1"
+              placeholder="Buscar por nombre o código"
+              value={buscar}
+              onChange={(e) => setBuscar(e.target.value)}
+            />
+            <select
+              className="h-9 rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-900 sm:w-72"
+              value={familia}
+              onChange={(e) => setFamilia(e.target.value)}
+            >
+              <option value="todas">Todas las familias</option>
+              {familias.map((f) => (
+                <option key={f} value={f}>
+                  {f}
+                </option>
+              ))}
+            </select>
+            <p className="text-sm text-gray-400 self-center whitespace-nowrap">
+              {visibles.length} de {insumos.length}
+            </p>
+          </div>
           <div className="bg-white rounded-xl border border-gray-100">
             <div className="hidden md:block overflow-x-auto">
               <Table>
@@ -339,10 +406,15 @@ export default function InsumosPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {insumos.map((i) => (
+                  {visibles.map((i) => (
                     <TableRow key={i.id}>
                       <TableCell className="font-medium text-gray-900">
                         {i.nombre}
+                        {(i.codigo || i.familia) && (
+                          <span className="block text-xs font-normal text-gray-400">
+                            {[i.codigo, i.familia].filter(Boolean).join(" · ")}
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell className="text-sm text-gray-500">
                         {i.unidad_medida}
@@ -409,7 +481,7 @@ export default function InsumosPage() {
               </Table>
             </div>
             <div className="md:hidden divide-y divide-gray-50">
-              {insumos.map((i) => (
+              {visibles.map((i) => (
                 <div
                   key={i.id}
                   className="p-4 flex items-start justify-between"

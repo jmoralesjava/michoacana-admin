@@ -192,7 +192,7 @@ export default function ComprasPage() {
         .limit(500),
       supabase
         .from("insumos")
-        .select("id, nombre, unidad_medida, unidad_compra, factor_conversion")
+        .select("id, nombre, codigo, unidad_medida, unidad_compra, factor_conversion")
         .order("nombre"),
     ]);
     setFallo(p.error?.message || c.error?.message || "");
@@ -364,7 +364,8 @@ export default function ComprasPage() {
     ? insumos
         .filter(
           (i) =>
-            i.nombre.toLowerCase().includes(cBuscar.trim().toLowerCase()) &&
+            (i.nombre.toLowerCase().includes(cBuscar.trim().toLowerCase()) ||
+              String(i.codigo || "").includes(cBuscar.trim())) &&
             !cLineas.some((l) => l.insumo_id === i.id),
         )
         .slice(0, 6)
@@ -986,7 +987,7 @@ export default function ComprasPage() {
               <Search size={16} className="absolute left-3 top-3 text-gray-400" />
               <input
                 className={`${CAMPO} pl-9`}
-                placeholder="Escribe para buscar un insumo"
+                placeholder="Escribe el nombre o el código del insumo"
                 value={cBuscar}
                 onChange={(e) => setCBuscar(e.target.value)}
               />

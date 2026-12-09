@@ -31,6 +31,7 @@ import {
 import { Plus, Trash2, Pencil } from "lucide-react";
 
 const formVacio = {
+  codigo: "",
   nombre: "",
   categoria_id: "",
   precio: "",
@@ -161,6 +162,7 @@ export default function CatalogoPage() {
     setImagenArchivo(null);
     setImagenPreview(producto.imagen_url || "");
     setFormProducto({
+      codigo: producto.codigo || "",
       nombre: producto.nombre,
       categoria_id: producto.categoria_id,
       precio: producto.precio?.toString() || "",
@@ -245,6 +247,7 @@ export default function CatalogoPage() {
     setLoading(true);
 
     const payload: any = {
+      codigo: formProducto.codigo.trim() || null,
       nombre: formProducto.nombre,
       categoria_id: formProducto.categoria_id,
       precio: parseFloat(formProducto.precio),
@@ -407,6 +410,16 @@ export default function CatalogoPage() {
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-4 pt-2">
+          <div className="space-y-1.5">
+            <Label>Código</Label>
+            <Input
+              value={formProducto.codigo}
+              onChange={(e) =>
+                setFormProducto({ ...formProducto, codigo: e.target.value })
+              }
+              placeholder="301001"
+            />
+          </div>
           <div className="space-y-1.5">
             <Label>Nombre *</Label>
             <Input
@@ -660,7 +673,14 @@ export default function CatalogoPage() {
                             ) : (
                               <div className="h-9 w-9 rounded-md bg-gray-100" />
                             )}
-                            {p.nombre}
+                            <span>
+                              {p.nombre}
+                              {p.codigo && (
+                                <span className="block text-xs font-normal text-gray-400">
+                                  {p.codigo}
+                                </span>
+                              )}
+                            </span>
                           </div>
                         </TableCell>
                         <TableCell className="text-sm text-gray-500">
