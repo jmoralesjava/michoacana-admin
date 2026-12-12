@@ -130,3 +130,16 @@
     @apply font-sans;
   }
 }
+
+.tabla-scroll [data-slot="table-container"] {
+  max-height: 62vh;
+  overflow-y: auto;
+}
+
+.tabla-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: #fff;
+  box-shadow: inset 0 -1px 0 #e5e7eb;
+}

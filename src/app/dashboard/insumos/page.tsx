@@ -447,9 +447,9 @@ export default function InsumosPage() {
             </p>
           </div>
           <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-            <div className="hidden md:block [&_[data-slot=table-container]]:max-h-[62vh] [&_[data-slot=table-container]]:overflow-y-auto">
+            <div className="hidden md:block tabla-scroll">
               <Table>
-                <TableHeader className="sticky top-0 z-10 bg-white shadow-[0_1px_0_#f3f4f6]">
+                <TableHeader>
                   <TableRow>
                     <TableHead>Nombre</TableHead>
                     <TableHead>Unidad consumo</TableHead>
@@ -622,9 +622,9 @@ export default function InsumosPage() {
             </label>
           </div>
           <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-            <div className="hidden md:block [&_[data-slot=table-container]]:max-h-[62vh] [&_[data-slot=table-container]]:overflow-y-auto">
+            <div className="hidden md:block tabla-scroll">
               <Table>
-                <TableHeader className="sticky top-0 z-10 bg-white shadow-[0_1px_0_#f3f4f6]">
+                <TableHeader>
                   <TableRow>
                     <TableHead>Insumo</TableHead>
                     <TableHead>Sucursal</TableHead>
