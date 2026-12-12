@@ -31,6 +31,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plus, Trash2, AlertTriangle, FlaskConical } from "lucide-react";
 import RecetaInsumo from "@/components/dashboard/RecetaInsumo";
 import Guia from "@/components/dashboard/Guia";
+import Paginador from "@/components/dashboard/Paginador";
 
 const UNIDADES = [
   "pieza",
@@ -53,6 +54,13 @@ export default function InsumosPage() {
   const [loading, setLoading] = useState(false);
   const [buscar, setBuscar] = useState("");
   const [familia, setFamilia] = useState("todas");
+  const [pagina, setPagina] = useState(1);
+  const [porPagina, setPorPagina] = useState(25);
+  const [buscarInv, setBuscarInv] = useState("");
+  const [unidadInv, setUnidadInv] = useState("todas");
+  const [soloBajos, setSoloBajos] = useState(false);
+  const [paginaInv, setPaginaInv] = useState(1);
+  const [porPaginaInv, setPorPaginaInv] = useState(25);
   const [form, setForm] = useState({
     codigo: "",
     familia: "",
@@ -70,19 +78,36 @@ export default function InsumosPage() {
   }, []);
 
   async function cargarTodo() {
-    const [ins, inv, sucs] = await Promise.all([
+    const [ins, sucs] = await Promise.all([
       supabase.from("insumos").select("*").order("nombre"),
-      supabase
-        .from("inventario_insumos")
-        .select(
-          "*, insumos(nombre, unidad_medida, stock_minimo), sucursales(nombre)",
-        )
-        .order("insumos(nombre)"),
       supabase.from("sucursales").select("id, nombre").eq("activa", true),
     ]);
     if (ins.data) setInsumos(ins.data);
-    if (inv.data) setInventario(inv.data);
     if (sucs.data) setSucursales(sucs.data);
+
+    const filas: any[] = [];
+    for (let desde = 0; ; desde += 1000) {
+      const { data } = await supabase
+        .from("inventario_insumos")
+        .select(
+          "*, insumos(codigo, nombre, unidad_medida, stock_minimo), sucursales(nombre)",
+        )
+        .order("id")
+        .range(desde, desde + 999);
+      if (!data || data.length === 0) break;
+      filas.push(...data);
+      if (data.length < 1000) break;
+    }
+    filas.sort(
+      (a, b) =>
+        String(a.insumos?.nombre || "").localeCompare(
+          String(b.insumos?.nombre || ""),
+        ) ||
+        String(a.sucursales?.nombre || "").localeCompare(
+          String(b.sucursales?.nombre || ""),
+        ),
+    );
+    setInventario(filas);
   }
 
   async function crearInsumo() {
@@ -164,9 +189,10 @@ export default function InsumosPage() {
       .eq("id", inventarioId);
   }
 
-  const insumosConAlerta = inventario.filter(
-    (i) => i.cantidad_actual <= (i.insumos as any)?.stock_minimo,
-  );
+  const esBajo = (i: any) =>
+    Number(i.insumos?.stock_minimo) > 0 &&
+    Number(i.cantidad_actual) <= Number(i.insumos?.stock_minimo);
+  const insumosConAlerta = inventario.filter(esBajo);
 
   const familias = [
     ...new Set(insumos.map((i) => i.familia).filter(Boolean)),
@@ -178,6 +204,30 @@ export default function InsumosPage() {
       (!texto ||
         i.nombre.toLowerCase().includes(texto) ||
         String(i.codigo || "").toLowerCase().includes(texto)),
+  );
+  const paginaVisibles = visibles.slice(
+    (Math.min(pagina, Math.max(1, Math.ceil(visibles.length / porPagina))) - 1) *
+      porPagina,
+    Math.min(pagina, Math.max(1, Math.ceil(visibles.length / porPagina))) *
+      porPagina,
+  );
+
+  const textoInv = buscarInv.trim().toLowerCase();
+  const inventarioVisible = inventario.filter(
+    (i) =>
+      (unidadInv === "todas" || i.sucursal_id === unidadInv) &&
+      (!soloBajos || esBajo(i)) &&
+      (!textoInv ||
+        String(i.insumos?.nombre || "").toLowerCase().includes(textoInv) ||
+        String(i.insumos?.codigo || "").toLowerCase().includes(textoInv)),
+  );
+  const paginasInv = Math.max(
+    1,
+    Math.ceil(inventarioVisible.length / porPaginaInv),
+  );
+  const paginaInventario = inventarioVisible.slice(
+    (Math.min(paginaInv, paginasInv) - 1) * porPaginaInv,
+    Math.min(paginaInv, paginasInv) * porPaginaInv,
   );
 
   return (
@@ -372,12 +422,18 @@ export default function InsumosPage() {
               className="sm:flex-1"
               placeholder="Buscar por nombre o código"
               value={buscar}
-              onChange={(e) => setBuscar(e.target.value)}
+              onChange={(e) => {
+                setBuscar(e.target.value);
+                setPagina(1);
+              }}
             />
             <select
               className="h-9 rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-900 sm:w-72"
               value={familia}
-              onChange={(e) => setFamilia(e.target.value)}
+              onChange={(e) => {
+                setFamilia(e.target.value);
+                setPagina(1);
+              }}
             >
               <option value="todas">Todas las familias</option>
               {familias.map((f) => (
@@ -390,10 +446,10 @@ export default function InsumosPage() {
               {visibles.length} de {insumos.length}
             </p>
           </div>
-          <div className="bg-white rounded-xl border border-gray-100">
-            <div className="hidden md:block overflow-x-auto">
+          <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
+            <div className="hidden md:block [&_[data-slot=table-container]]:max-h-[62vh] [&_[data-slot=table-container]]:overflow-y-auto">
               <Table>
-                <TableHeader>
+                <TableHeader className="sticky top-0 z-10 bg-white shadow-[0_1px_0_#f3f4f6]">
                   <TableRow>
                     <TableHead>Nombre</TableHead>
                     <TableHead>Unidad consumo</TableHead>
@@ -406,7 +462,7 @@ export default function InsumosPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {visibles.map((i) => (
+                  {paginaVisibles.map((i) => (
                     <TableRow key={i.id}>
                       <TableCell className="font-medium text-gray-900">
                         {i.nombre}
@@ -480,8 +536,8 @@ export default function InsumosPage() {
                 </TableBody>
               </Table>
             </div>
-            <div className="md:hidden divide-y divide-gray-50">
-              {visibles.map((i) => (
+            <div className="md:hidden divide-y divide-gray-50 max-h-[62vh] overflow-y-auto">
+              {paginaVisibles.map((i) => (
                 <div
                   key={i.id}
                   className="p-4 flex items-start justify-between"
@@ -508,15 +564,67 @@ export default function InsumosPage() {
                 </div>
               ))}
             </div>
+            {visibles.length === 0 && (
+              <p className="p-8 text-center text-sm text-gray-400">
+                Ningún insumo coincide con la búsqueda.
+              </p>
+            )}
+            <Paginador
+              total={visibles.length}
+              pagina={pagina}
+              porPagina={porPagina}
+              onPagina={setPagina}
+              onPorPagina={(n) => {
+                setPorPagina(n);
+                setPagina(1);
+              }}
+            />
           </div>
         </TabsContent>
 
         {/* INVENTARIO POR SUCURSAL */}
         <TabsContent value="inventario">
-          <div className="bg-white rounded-xl border border-gray-100">
-            <div className="hidden md:block overflow-x-auto">
+          <div className="flex flex-col sm:flex-row gap-3 mb-4">
+            <Input
+              className="sm:flex-1"
+              placeholder="Buscar por nombre o código"
+              value={buscarInv}
+              onChange={(e) => {
+                setBuscarInv(e.target.value);
+                setPaginaInv(1);
+              }}
+            />
+            <select
+              className="h-9 rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-900 sm:w-64"
+              value={unidadInv}
+              onChange={(e) => {
+                setUnidadInv(e.target.value);
+                setPaginaInv(1);
+              }}
+            >
+              <option value="todas">Todas las unidades</option>
+              {sucursales.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.nombre}
+                </option>
+              ))}
+            </select>
+            <label className="flex items-center gap-2 text-sm text-gray-600 whitespace-nowrap">
+              <input
+                type="checkbox"
+                checked={soloBajos}
+                onChange={(e) => {
+                  setSoloBajos(e.target.checked);
+                  setPaginaInv(1);
+                }}
+              />
+              Solo stock bajo
+            </label>
+          </div>
+          <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
+            <div className="hidden md:block [&_[data-slot=table-container]]:max-h-[62vh] [&_[data-slot=table-container]]:overflow-y-auto">
               <Table>
-                <TableHeader>
+                <TableHeader className="sticky top-0 z-10 bg-white shadow-[0_1px_0_#f3f4f6]">
                   <TableRow>
                     <TableHead>Insumo</TableHead>
                     <TableHead>Sucursal</TableHead>
@@ -526,10 +634,10 @@ export default function InsumosPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {inventario.map((inv) => {
+                  {paginaInventario.map((inv) => {
                     const insumo = inv.insumos as any;
                     const sucursal = inv.sucursales as any;
-                    const bajo = inv.cantidad_actual <= insumo?.stock_minimo;
+                    const bajo = esBajo(inv);
                     return (
                       <TableRow
                         key={inv.id}
@@ -575,11 +683,11 @@ export default function InsumosPage() {
                 </TableBody>
               </Table>
             </div>
-            <div className="md:hidden divide-y divide-gray-50">
-              {inventario.map((inv) => {
+            <div className="md:hidden divide-y divide-gray-50 max-h-[62vh] overflow-y-auto">
+              {paginaInventario.map((inv) => {
                 const insumo = inv.insumos as any;
                 const sucursal = inv.sucursales as any;
-                const bajo = inv.cantidad_actual <= insumo?.stock_minimo;
+                const bajo = esBajo(inv);
                 return (
                   <div
                     key={inv.id}
@@ -624,6 +732,21 @@ export default function InsumosPage() {
                 );
               })}
             </div>
+            {inventarioVisible.length === 0 && (
+              <p className="p-8 text-center text-sm text-gray-400">
+                Sin existencias que coincidan.
+              </p>
+            )}
+            <Paginador
+              total={inventarioVisible.length}
+              pagina={paginaInv}
+              porPagina={porPaginaInv}
+              onPagina={setPaginaInv}
+              onPorPagina={(n) => {
+                setPorPaginaInv(n);
+                setPaginaInv(1);
+              }}
+            />
           </div>
         </TabsContent>
       </Tabs>
