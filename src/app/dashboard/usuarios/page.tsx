@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { MODULOS } from "@/lib/permisos";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -78,6 +79,8 @@ export default function UsuariosPage() {
     salario_diario: "",
     tipo_pago: "diario",
     es_dueno: false,
+    limitar: false,
+    permisos: [] as string[],
   });
   const [horario, setHorario] = useState({
     hora_entrada: "",
@@ -196,6 +199,8 @@ export default function UsuariosPage() {
       salario_diario: u.salario_diario != null ? String(u.salario_diario) : "",
       tipo_pago: u.tipo_pago || "diario",
       es_dueno: !!u.es_dueno,
+      limitar: Array.isArray(u.permisos),
+      permisos: Array.isArray(u.permisos) ? u.permisos : [],
     });
   }
 
@@ -237,6 +242,10 @@ export default function UsuariosPage() {
         salario_diario: parseFloat(formEdit.salario_diario) || 0,
         tipo_pago: formEdit.tipo_pago,
         es_dueno: formEdit.es_dueno,
+        permisos:
+          formEdit.rol === "administrador" && !formEdit.es_dueno && formEdit.limitar
+            ? formEdit.permisos
+            : null,
       })
       .eq("id", usuarioEditando.id)
       .select("id");
@@ -831,6 +840,51 @@ export default function UsuariosPage() {
                 </span>
               </span>
             </label>
+            {formEdit.rol === "administrador" && !formEdit.es_dueno && (
+              <div className="border-t border-gray-100 pt-3 space-y-2">
+                <label className="flex items-start gap-2 text-sm text-gray-700">
+                  <input
+                    type="checkbox"
+                    className="w-4 h-4 mt-0.5"
+                    checked={formEdit.limitar}
+                    onChange={(e) =>
+                      setFormEdit({ ...formEdit, limitar: e.target.checked })
+                    }
+                  />
+                  <span>
+                    Limitar a ciertos módulos del panel
+                    <span className="block text-xs text-gray-400">
+                      Sin marcar, este administrador ve todo. Los dueños
+                      siempre ven todo.
+                    </span>
+                  </span>
+                </label>
+                {formEdit.limitar && (
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 pl-6">
+                    {MODULOS.map((m) => (
+                      <label
+                        key={m.clave}
+                        className="flex items-center gap-2 text-sm text-gray-700"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={formEdit.permisos.includes(m.clave)}
+                          onChange={(e) =>
+                            setFormEdit({
+                              ...formEdit,
+                              permisos: e.target.checked
+                                ? [...formEdit.permisos, m.clave]
+                                : formEdit.permisos.filter((c) => c !== m.clave),
+                            })
+                          }
+                        />
+                        {m.label}
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             <p className="text-xs text-gray-400">
               El correo y la contraseña de acceso no se cambian desde aquí.
             </p>

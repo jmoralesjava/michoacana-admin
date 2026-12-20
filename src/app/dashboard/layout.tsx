@@ -22,6 +22,7 @@ import {
   Receipt, Truck, Star, ClipboardList, ArrowLeftRight, Wallet, Banknote, Undo2, ShoppingBasket, PiggyBank,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { claveDeRuta, puedeVer } from "@/lib/permisos";
 
 const navItems = [
   { href: "/dashboard", label: "Inicio", icon: LayoutDashboard },
@@ -63,8 +64,29 @@ export default function DashboardLayout({
       router.push("/login");
       return;
     }
-    setPerfil(JSON.parse(stored));
+    const guardado = JSON.parse(stored);
+    setPerfil(guardado);
+    supabase
+      .from("perfiles")
+      .select("*")
+      .eq("id", guardado.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!data) return;
+        if (!data.activo) {
+          localStorage.removeItem("perfil_admin");
+          router.push("/login");
+          return;
+        }
+        localStorage.setItem("perfil_admin", JSON.stringify(data));
+        setPerfil(data);
+      });
   }, []);
+
+  const visibles = navItems.filter((item) =>
+    puedeVer(perfil, claveDeRuta(item.href)),
+  );
+  const permitido = puedeVer(perfil, claveDeRuta(pathname));
 
   async function cerrarSesion() {
     localStorage.removeItem("perfil_admin");
@@ -103,7 +125,7 @@ export default function DashboardLayout({
         </div>
 
         <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-          {navItems.map((item) => {
+          {visibles.map((item) => {
             const Icon = item.icon;
             const active =
               pathname === item.href ||
@@ -165,7 +187,20 @@ export default function DashboardLayout({
         </header>
 
         {/* Página */}
-        <main className="flex-1 p-4 lg:p-8">{children}</main>
+        <main className="flex-1 p-4 lg:p-8">
+          {!perfil ? null : permitido ? (
+            children
+          ) : (
+            <div className="max-w-md mx-auto mt-16 bg-white border border-gray-100 rounded-xl p-8 text-center">
+              <p className="text-base font-semibold text-gray-900">
+                No tienes acceso a este módulo
+              </p>
+              <p className="text-sm text-gray-500 mt-2">
+                Pide a un dueño que te lo active en Usuarios.
+              </p>
+            </div>
+          )}
+        </main>
       </div>
     </div>
   );
