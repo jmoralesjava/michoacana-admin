@@ -49,6 +49,16 @@ const coloresRol: Record<string, string> = {
   almacen: "bg-indigo-50 text-indigo-700",
 };
 
+const DIAS = [
+  { dia: 1, nombre: "Lunes" },
+  { dia: 2, nombre: "Martes" },
+  { dia: 3, nombre: "Miércoles" },
+  { dia: 4, nombre: "Jueves" },
+  { dia: 5, nombre: "Viernes" },
+  { dia: 6, nombre: "Sábado" },
+  { dia: 0, nombre: "Domingo" },
+];
+
 export default function UsuariosPage() {
   const [usuarios, setUsuarios] = useState<any[]>([]);
   const [sucursales, setSucursales] = useState<any[]>([]);
@@ -75,6 +85,9 @@ export default function UsuariosPage() {
     minutos_comida: "15",
     tolerancia_minutos: "5",
   });
+  const [semana, setSemana] = useState(
+    DIAS.map(() => ({ descansa: false, entrada: "", salida: "" })),
+  );
   const [form, setForm] = useState({
     nombre_completo: "",
     apellido: "",
@@ -239,7 +252,7 @@ export default function UsuariosPage() {
     cargarUsuarios();
   }
 
-  function abrirHorario(u: any) {
+  async function abrirHorario(u: any) {
     setUsuarioHorario(u);
     setHorario({
       hora_entrada: u.hora_entrada?.slice(0, 5) || "",
@@ -247,6 +260,23 @@ export default function UsuariosPage() {
       minutos_comida: String(u.minutos_comida ?? 15),
       tolerancia_minutos: String(u.tolerancia_minutos ?? 5),
     });
+    setSemana(DIAS.map(() => ({ descansa: false, entrada: "", salida: "" })));
+    const { data } = await supabase
+      .from("perfil_horarios")
+      .select("dia, descansa, entrada, salida")
+      .eq("perfil_id", u.id);
+    if (data) {
+      setSemana(
+        DIAS.map((d) => {
+          const h = data.find((x) => x.dia === d.dia);
+          return {
+            descansa: !!h?.descansa,
+            entrada: h?.entrada?.slice(0, 5) || "",
+            salida: h?.salida?.slice(0, 5) || "",
+          };
+        }),
+      );
+    }
   }
 
   async function guardarHorario() {
@@ -267,6 +297,27 @@ export default function UsuariosPage() {
     if (error || !data || data.length === 0) {
       alert(
         `No se pudo guardar el horario: ${error?.message || "la base no aplicó el cambio (permisos)"}`,
+      );
+      return;
+    }
+
+    const filas = DIAS.map((d, i) => ({
+      perfil_id: usuarioHorario.id,
+      dia: d.dia,
+      descansa: semana[i].descansa,
+      entrada: semana[i].descansa ? null : semana[i].entrada || null,
+      salida: semana[i].descansa ? null : semana[i].salida || null,
+    })).filter((f) => f.descansa || f.entrada || f.salida);
+    const borrado = await supabase
+      .from("perfil_horarios")
+      .delete()
+      .eq("perfil_id", usuarioHorario.id);
+    const guardado = filas.length
+      ? await supabase.from("perfil_horarios").insert(filas).select("dia")
+      : { error: null, data: [] as any[] };
+    if (borrado.error || guardado.error || (guardado.data || []).length !== filas.length) {
+      alert(
+        `El horario general se guardó, pero el horario por día no: ${borrado.error?.message || guardado.error?.message || "la base no aplicó el cambio (permisos)"}`,
       );
       return;
     }
@@ -796,7 +847,7 @@ export default function UsuariosPage() {
           if (!v) setUsuarioHorario(null);
         }}
       >
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               Horario de {usuarioHorario?.nombre_completo}
@@ -852,6 +903,58 @@ export default function UsuariosPage() {
               Si llega después de la tolerancia, todos los minutos de retraso
               se descuentan en nómina.
             </p>
+            <div className="border-t border-gray-100 pt-3 space-y-2">
+              <p className="text-sm font-medium text-gray-900">Por día</p>
+              <p className="text-xs text-gray-400">
+                Marca el día de descanso. Llena las horas solo en los días
+                que cambian; los vacíos usan el horario de arriba.
+              </p>
+              {DIAS.map((d, i) => (
+                <div key={d.dia} className="flex items-center gap-2">
+                  <span className="w-20 text-sm text-gray-700">{d.nombre}</span>
+                  <label className="flex items-center gap-1.5 text-xs text-gray-600 w-24">
+                    <input
+                      type="checkbox"
+                      checked={semana[i].descansa}
+                      onChange={(e) =>
+                        setSemana(
+                          semana.map((s, j) =>
+                            j === i ? { ...s, descansa: e.target.checked } : s,
+                          ),
+                        )
+                      }
+                    />
+                    Descansa
+                  </label>
+                  <Input
+                    type="time"
+                    className="h-8"
+                    disabled={semana[i].descansa}
+                    value={semana[i].entrada}
+                    onChange={(e) =>
+                      setSemana(
+                        semana.map((s, j) =>
+                          j === i ? { ...s, entrada: e.target.value } : s,
+                        ),
+                      )
+                    }
+                  />
+                  <Input
+                    type="time"
+                    className="h-8"
+                    disabled={semana[i].descansa}
+                    value={semana[i].salida}
+                    onChange={(e) =>
+                      setSemana(
+                        semana.map((s, j) =>
+                          j === i ? { ...s, salida: e.target.value } : s,
+                        ),
+                      )
+                    }
+                  />
+                </div>
+              ))}
+            </div>
             <Button className="w-full" onClick={guardarHorario} disabled={loading}>
               {loading ? "Guardando..." : "Guardar horario"}
             </Button>
