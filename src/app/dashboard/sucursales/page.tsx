@@ -45,6 +45,8 @@ export default function SucursalesPage() {
     longitud: "",
     radio_metros: "100",
     controla_existencias: false,
+    modo_caja: "cajero",
+    fondo_caja: "0",
   });
   const [unidadCatalogo, setUnidadCatalogo] = useState<any>(null);
   const [productosCat, setProductosCat] = useState<any[]>([]);
@@ -198,6 +200,8 @@ export default function SucursalesPage() {
       longitud: u.longitud != null ? String(u.longitud) : "",
       radio_metros: String(u.radio_metros ?? 100),
       controla_existencias: !!u.controla_existencias,
+      modo_caja: u.modo_caja || "cajero",
+      fondo_caja: String(u.fondo_caja ?? 0),
     });
   }
 
@@ -264,6 +268,8 @@ export default function SucursalesPage() {
         longitud: config.longitud ? parseFloat(config.longitud) : null,
         radio_metros: parseFloat(config.radio_metros) || 100,
         controla_existencias: config.controla_existencias,
+        modo_caja: config.modo_caja,
+        fondo_caja: parseFloat(config.fondo_caja) || 0,
       })
       .eq("id", unidadConfig.id)
       .select("id");
@@ -581,6 +587,10 @@ export default function SucursalesPage() {
               )}
               <div className="flex items-center gap-2 text-xs text-gray-400">
                 <span>Radio: {s.radio_metros}m</span>
+                <span>
+                  · {s.modo_caja === "compartida" ? "Cobra cualquiera" : "Cobra el cajero"}
+                  {Number(s.fondo_caja) > 0 ? ` · Fondo $${Number(s.fondo_caja)}` : ""}
+                </span>
                 {s.tiene_area_consumo && (
                   <span className="text-blue-500">· Área de consumo</span>
                 )}
@@ -796,6 +806,37 @@ export default function SucursalesPage() {
                   </option>
                 ))}
               </select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Quién cobra</Label>
+                <select
+                  className="h-9 w-full rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-900"
+                  value={config.modo_caja}
+                  onChange={(e) =>
+                    setConfig({ ...config, modo_caja: e.target.value })
+                  }
+                >
+                  <option value="cajero">Solo el cajero</option>
+                  <option value="compartida">Cualquier vendedor</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Fondo fijo de caja</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  value={config.fondo_caja}
+                  onChange={(e) =>
+                    setConfig({ ...config, fondo_caja: e.target.value })
+                  }
+                />
+              </div>
+              <p className="col-span-2 text-xs text-gray-400">
+                La caja se abre sola con el fondo fijo. Con "Cualquier
+                vendedor" no hay pre-ticket: quien vende cobra, y el corte
+                muestra cuánto cobró cada persona.
+              </p>
             </div>
             <label className="flex items-start gap-2 text-sm text-gray-700">
               <input
